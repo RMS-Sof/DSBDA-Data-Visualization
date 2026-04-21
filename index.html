@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Visualization for Decision Making</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: #0f1825;
+    --card: #131e2e;
+    --border: #1e2d42;
+    --cyan: #00d4ff;
+    --amber: #ffab00;
+    --coral: #ff5f6d;
+    --mint: #00ffa3;
+    --violet: #a855f7;
+    --text: #e2eaf5;
+    --muted: #5a7a9a;
+    --accent: #00d4ff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    cursor: none;
+  }
+
+  /* Custom cursor */
+  .cursor {
+    width: 12px; height: 12px;
+    background: var(--cyan);
+    border-radius: 50%;
+    position: fixed;
+    pointer-events: none;
+    z-index: 9999;
+    transition: transform 0.15s ease;
+    box-shadow: 0 0 20px var(--cyan);
+  }
+  .cursor-ring {
+    width: 36px; height: 36px;
+    border: 1px solid rgba(0,212,255,0.4);
+    border-radius: 50%;
+    position: fixed;
+    pointer-events: none;
+    z-index: 9998;
+    transition: all 0.2s ease;
+  }
+
+  /* Grid background */
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Slide system */
+  .slides-wrapper {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 48px 56px 36px;
+    opacity: 0;
+    transform: translateX(60px);
+    transition: opacity 0.5s cubic-bezier(0.25,0.46,0.45,0.94),
+                transform 0.5s cubic-bezier(0.25,0.46,0.45,0.94);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .slide.active {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .slide.exit {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+
+  /* Navigation */
+  .nav {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    z-index: 100;
+    background: rgba(15,24,37,0.8);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+    padding: 12px 24px;
+  }
+
+  .nav-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text);
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    cursor: none;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+    font-size: 14px;
+  }
+  .nav-btn:hover { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 12px rgba(0,212,255,0.3); }
+
+  .slide-counter {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    min-width: 60px;
+    text-align: center;
+  }
+
+  .progress-dots {
+    display: flex; gap: 6px;
+  }
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: all 0.3s;
+    cursor: none;
+  }
+  .dot.active { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); width: 18px; border-radius: 3px; }
+
+  /* Slide Header */
+  .slide-tag {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .slide-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+    margin-bottom: 6px;
+  }
+
+  .slide-subtitle {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 300;
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+
+  /* Two-column layout */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 28px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .info-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .chart-panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .chart-panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--cyan), transparent);
+  }
+
+  .chart-panel canvas {
+    max-height: 340px !important;
+  }
+
+  /* Info cards */
+  .info-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+
+  .info-card-title {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--amber);
+    font-family: 'IBM Plex Mono', monospace;
+    margin-bottom: 8px;
+  }
+
+  .info-card p {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.6;
+    font-weight: 300;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .tag {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid;
+  }
+  .tag.cyan { color: var(--cyan); border-color: rgba(0,212,255,0.3); background: rgba(0,212,255,0.05); }
+  .tag.amber { color: var(--amber); border-color: rgba(255,171,0,0.3); background: rgba(255,171,0,0.05); }
+  .tag.mint { color: var(--mint); border-color: rgba(0,255,163,0.3); background: rgba(0,255,163,0.05); }
+  .tag.coral { color: var(--coral); border-color: rgba(255,95,109,0.3); background: rgba(255,95,109,0.05); }
+  .tag.violet { color: var(--violet); border-color: rgba(168,85,247,0.3); background: rgba(168,85,247,0.05); }
+
+  .stat-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .stat-item {
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.1);
+    border-radius: 8px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 18px;
+    color: var(--cyan);
+    font-weight: 700;
+  }
+  .stat-lbl {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 2px;
+    letter-spacing: 1px;
+  }
+
+  /* ——— TITLE SLIDE ——— */
+  .title-slide {
+    justify-content: center;
+    align-items: flex-start;
+    padding: 56px 80px;
+  }
+
+  .title-eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--cyan);
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .title-eyebrow::before {
+    content: '';
+    width: 40px;
+    height: 1px;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+  }
+
+  .main-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(36px, 5vw, 62px);
+    font-weight: 900;
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+
+  .main-title span { color: var(--cyan); }
+
+  .title-desc {
+    font-size: 15px;
+    color: var(--muted);
+    font-weight: 300;
+    margin: 20px 0 40px;
+    max-width: 480px;
+    line-height: 1.7;
+  }
+
+  .title-meta {
+    display: flex;
+    gap: 32px;
+    margin-top: 8px;
+  }
+
+  .meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .meta-label { font-size: 10px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; font-family: 'IBM Plex Mono', monospace; }
+  .meta-val { font-size: 13px; color: var(--text); font-weight: 500; }
+
+  .title-graphic {
+    position: absolute;
+    right: 80px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 380px;
+    height: 380px;
+    opacity: 0.6;
+  }
+
+  /* Chart of charts on title */
+  .chart-grid-preview {
+    position: absolute;
+    right: 56px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    width: 360px;
+  }
+
+  .preview-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    height: 90px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .preview-card::after {
+    content: attr(data-label);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  /* Mini bar viz */
+  .mini-bars {
+    display: flex;
+    gap: 4px;
+    align-items: flex-end;
+    height: 40px;
+  }
+  .mini-bar {
+    flex: 1;
+    border-radius: 2px 2px 0 0;
+    background: var(--cyan);
+    opacity: 0.7;
+    animation: barPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes barPulse {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 0.9; }
+  }
+
+  .mini-line {
+    width: 100%;
+    height: 40px;
+  }
+
+  .slide-number-badge {
+    position: fixed;
+    top: 32px;
+    right: 56px;
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    z-index: 100;
+  }
+
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, var(--cyan), rgba(0,212,255,0), transparent);
+    margin: 12px 0;
+    opacity: 0.3;
+  }
+
+  /* Key Use Cases */
+  .use-cases {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .use-cases li {
+    font-size: 12.5px;
+    color: var(--text);
+    font-weight: 300;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    line-height: 1.5;
+  }
+  .use-cases li::before {
+    content: '→';
+    color: var(--cyan);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* keyboard hint */
+  .key-hint {
+    position: fixed;
+    top: 32px;
+    left: 56px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .key { 
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 9px;
+    color: var(--text);
+  }
+
+  /* Glow line accent */
+  .glow-line {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), var(--violet), transparent);
+    z-index: 200;
+    opacity: 0.8;
+  }
+
+  /* Conclusion slide */
+  .conclusion-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    flex: 1;
+  }
+  .chart-type-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .chart-type-card:hover { border-color: var(--cyan); }
+  .chart-type-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .chart-type-card:nth-child(1)::before { background: var(--cyan); }
+  .chart-type-card:nth-child(2)::before { background: var(--mint); }
+  .chart-type-card:nth-child(3)::before { background: var(--amber); }
+  .chart-type-card:nth-child(4)::before { background: var(--coral); }
+  .chart-type-card:nth-child(5)::before { background: var(--violet); }
+  .chart-type-card:nth-child(6)::before { background: var(--cyan); }
+  .chart-type-card:nth-child(7)::before { background: var(--mint); }
+  .chart-type-card:nth-child(8)::before { background: var(--amber); }
+  .chart-type-card:nth-child(9)::before { background: var(--coral); }
+
+  .chart-icon { font-size: 22px; margin-bottom: 4px; }
+  .chart-name { font-family: 'Orbitron', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+  .chart-purpose { font-size: 10px; color: var(--muted); line-height: 1.4; }
+
+  canvas { cursor: none !important; }
+</style>
+</head>
+<body>
+
+<div class="glow-line"></div>
+<div class="grid-bg"></div>
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+
+<div class="key-hint">
+  <span class="key">←</span><span class="key">→</span> or <span class="key">SPACE</span> to navigate
+</div>
+<div class="slide-number-badge" id="slideNumBadge">01 / 10</div>
+
+<div class="slides-wrapper" id="slidesWrapper">
+
+  <!-- ===== SLIDE 1: TITLE ===== -->
+  <div class="slide active" id="slide-0">
+    <div class="title-eyebrow">Data Science Series · 2026</div>
+    <div class="main-title">Data <span>Visualization</span><br>for Decision<br>Making</div>
+    <div class="title-desc">Designed by Prof. Rahul M. Samant | HOD-IT, NBNSTIC.</div>
+    <div class="title-meta">
+      <div class="meta-item">
+        <span class="meta-label">Charts Covered</span>
+        <span class="meta-val">9 Chart Types</span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label"></span>
+        <span class="meta-val"></span>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label"></span>
+        <span class="meta-val"></span>
+      </div>
+    </div>
+
+    <div class="chart-grid-preview">
+      <!-- Mini bar chart -->
+      <div class="preview-card" data-label="Bar Chart">
+        <div class="mini-bars">
+          <div class="mini-bar" style="height:60%;animation-delay:0s"></div>
+          <div class="mini-bar" style="height:90%;animation-delay:0.2s;background:var(--mint)"></div>
+          <div class="mini-bar" style="height:45%;animation-delay:0.4s;background:var(--amber)"></div>
+          <div class="mini-bar" style="height:75%;animation-delay:0.6s;background:var(--coral)"></div>
+          <div class="mini-bar" style="height:55%;animation-delay:0.8s;background:var(--violet)"></div>
+        </div>
+      </div>
+      <!-- Mini line chart -->
+      <div class="preview-card" data-label="Line Chart">
+        <svg class="mini-line" viewBox="0 0 80 40" preserveAspectRatio="none">
+          <polyline points="0,32 16,24 32,28 48,12 64,16 80,4" fill="none" stroke="var(--cyan)" stroke-width="2" stroke-linecap="round"/>
+          <polyline points="0,36 16,30 32,34 48,20 64,26 80,14" fill="none" stroke="var(--coral)" stroke-width="2" stroke-linecap="round" stroke-dasharray="3,2"/>
+        </svg>
+      </div>
+      <!-- Mini pie -->
+      <div class="preview-card" data-label="Pie Chart">
+        <svg viewBox="0 0 40 40" width="40" height="40">
+          <circle r="16" cx="20" cy="20" fill="none" stroke="var(--cyan)" stroke-width="16" stroke-dasharray="35 65" stroke-dashoffset="25" transform="rotate(-90 20 20)"/>
+          <circle r="16" cx="20" cy="20" fill="none" stroke="var(--amber)" stroke-width="16" stroke-dasharray="25 75" stroke-dashoffset="-10" transform="rotate(-90 20 20)"/>
+          <circle r="16" cx="20" cy="20" fill="none" stroke="var(--mint)" stroke-width="16" stroke-dasharray="15 85" stroke-dashoffset="-35" transform="rotate(-90 20 20)"/>
+          <circle r="8" cx="20" cy="20" fill="var(--card)"/>
+        </svg>
+      </div>
+      <!-- Mini scatter -->
+      <div class="preview-card" data-label="Scatter Plot">
+        <svg viewBox="0 0 80 40" width="80" height="40">
+          <circle cx="10" cy="30" r="2.5" fill="var(--cyan)" opacity="0.7"/>
+          <circle cx="20" cy="22" r="2.5" fill="var(--cyan)" opacity="0.7"/>
+          <circle cx="32" cy="18" r="2.5" fill="var(--mint)" opacity="0.7"/>
+          <circle cx="44" cy="12" r="2.5" fill="var(--cyan)" opacity="0.7"/>
+          <circle cx="56" cy="8" r="2.5" fill="var(--amber)" opacity="0.7"/>
+          <circle cx="68" cy="6" r="2.5" fill="var(--cyan)" opacity="0.7"/>
+          <line x1="5" y1="35" x2="75" y2="3" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3,2" opacity="0.6"/>
+        </svg>
+      </div>
+      <!-- Mini histogram -->
+      <div class="preview-card" data-label="Histogram">
+        <div class="mini-bars">
+          <div class="mini-bar" style="height:20%;background:var(--violet)"></div>
+          <div class="mini-bar" style="height:45%;background:var(--violet)"></div>
+          <div class="mini-bar" style="height:80%;background:var(--violet)"></div>
+          <div class="mini-bar" style="height:95%;background:var(--violet)"></div>
+          <div class="mini-bar" style="height:70%;background:var(--violet)"></div>
+          <div class="mini-bar" style="height:35%;background:var(--violet)"></div>
+          <div class="mini-bar" style="height:15%;background:var(--violet)"></div>
+        </div>
+      </div>
+      <!-- Mini heatmap -->
+      <div class="preview-card" data-label="Heatmap">
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;">
+          <div style="height:12px;border-radius:2px;background:rgba(0,212,255,0.15)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(0,212,255,0.5)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(0,212,255,0.8)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(0,212,255,0.3)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(0,212,255,0.6)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,171,0,0.6)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,171,0,0.2)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,171,0,0.9)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,171,0,0.4)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,171,0,0.1)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,95,109,0.3)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,95,109,0.7)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,95,109,0.4)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,95,109,0.9)"></div>
+          <div style="height:12px;border-radius:2px;background:rgba(255,95,109,0.2)"></div>
+        </div>
+      </div>
+      <!-- Mini box -->
+      <div class="preview-card" data-label="Box Plot">
+        <svg viewBox="0 0 80 40" width="80" height="40">
+          <line x1="20" y1="20" x2="60" y2="20" stroke="var(--muted)" stroke-width="1"/>
+          <rect x="28" y="10" width="24" height="20" fill="none" stroke="var(--mint)" stroke-width="1.5"/>
+          <line x1="40" y1="10" x2="40" y2="30" stroke="var(--mint)" stroke-width="2"/>
+          <line x1="20" y1="16" x2="20" y2="24" stroke="var(--mint)" stroke-width="1.5"/>
+          <line x1="60" y1="16" x2="60" y2="24" stroke="var(--mint)" stroke-width="1.5"/>
+        </svg>
+      </div>
+      <!-- Mini area -->
+      <div class="preview-card" data-label="Area Chart">
+        <svg class="mini-line" viewBox="0 0 80 40" preserveAspectRatio="none">
+          <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--amber)" stop-opacity="0.5"/><stop offset="100%" stop-color="var(--amber)" stop-opacity="0"/></linearGradient></defs>
+          <polygon points="0,40 0,30 16,22 32,25 48,10 64,14 80,6 80,40" fill="url(#ag)"/>
+          <polyline points="0,30 16,22 32,25 48,10 64,14 80,6" fill="none" stroke="var(--amber)" stroke-width="2"/>
+        </svg>
+      </div>
+      <!-- Mini bubble -->
+      <div class="preview-card" data-label="Bubble Chart">
+        <svg viewBox="0 0 80 40" width="80" height="40">
+          <circle cx="15" cy="28" r="7" fill="rgba(168,85,247,0.3)" stroke="var(--violet)" stroke-width="1"/>
+          <circle cx="38" cy="18" r="11" fill="rgba(0,212,255,0.2)" stroke="var(--cyan)" stroke-width="1"/>
+          <circle cx="62" cy="26" r="5" fill="rgba(255,171,0,0.3)" stroke="var(--amber)" stroke-width="1"/>
+          <circle cx="50" cy="10" r="8" fill="rgba(0,255,163,0.2)" stroke="var(--mint)" stroke-width="1"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 2: BAR CHART ===== -->
+  <div class="slide" id="slide-1">
+    <div class="slide-tag">Chart Type 01 · Comparison</div>
+    <div class="slide-title">Bar Chart</div>
+    <div class="slide-subtitle">Comparing discrete categories side-by-side to identify differences in magnitude</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Enables quick comparison of values across distinct categories. Ideal for answering "which is largest/smallest?" and ranking groups visually. The human eye is extremely efficient at judging bar lengths.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Comparing sales, revenue, or KPIs by region or product</li>
+            <li>Ranking items from highest to lowest value</li>
+            <li>Tracking performance across departments</li>
+            <li>Showing before/after comparisons</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Instantly surfaces top performers and laggards, guiding resource allocation and strategic focus.</p>
+          <div class="tags">
+            <span class="tag cyan">Comparison</span>
+            <span class="tag amber">Ranking</span>
+            <span class="tag mint">Categorical</span>
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-item"><div class="stat-val">Q4</div><div class="stat-lbl">Top Quarter</div></div>
+          <div class="stat-item"><div class="stat-val" style="color:var(--mint)">Tech</div><div class="stat-lbl">Top Sector</div></div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="barChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 3: LINE CHART ===== -->
+  <div class="slide" id="slide-2">
+    <div class="slide-tag">Chart Type 02 · Trend Analysis</div>
+    <div class="slide-title">Line Chart</div>
+    <div class="slide-subtitle">Visualizing continuous data over time to reveal trends, patterns and cycles</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Shows how one or more variables change over a continuous interval (usually time). Connects data points to reveal momentum, seasonality, and rate of change that raw numbers obscure.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Tracking monthly revenue, stock prices, or website traffic</li>
+            <li>Identifying growth trends or decline signals</li>
+            <li>Comparing multiple time series simultaneously</li>
+            <li>Detecting seasonality and cyclical patterns</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Forecasting and trend analysis are the backbone of strategic planning. Line charts reveal whether a business metric is accelerating or decelerating.</p>
+          <div class="tags">
+            <span class="tag cyan">Time Series</span>
+            <span class="tag amber">Trends</span>
+            <span class="tag coral">Forecasting</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="lineChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 4: PIE/DONUT CHART ===== -->
+  <div class="slide" id="slide-3">
+    <div class="slide-tag">Chart Type 03 · Composition</div>
+    <div class="slide-title">Pie / Donut Chart</div>
+    <div class="slide-subtitle">Showing part-to-whole relationships and market share distributions</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Illustrates how a whole is divided into proportional segments. The donut variant (ring chart) adds a label center and reduces visual clutter. Works best with fewer than 6 segments.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Showing budget allocation across departments</li>
+            <li>Visualizing market share by competitor</li>
+            <li>Displaying survey response distributions</li>
+            <li>Breaking down revenue by product category</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Immediately communicates which segments dominate, enabling prioritization decisions in resource allocation and market strategy.</p>
+          <div class="tags">
+            <span class="tag mint">Composition</span>
+            <span class="tag amber">Proportion</span>
+            <span class="tag violet">Market Share</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="donutChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 5: SCATTER PLOT ===== -->
+  <div class="slide" id="slide-4">
+    <div class="slide-tag">Chart Type 04 · Correlation</div>
+    <div class="slide-title">Scatter Plot</div>
+    <div class="slide-subtitle">Exploring relationships and correlations between two continuous variables</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Plots two numerical variables against each other to reveal correlation (positive, negative, or none), clustering, and outliers. A trendline can quantify the relationship's strength.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Testing if ad spend drives revenue growth</li>
+            <li>Finding correlations between employee satisfaction and productivity</li>
+            <li>Identifying outliers in large datasets</li>
+            <li>Validating hypotheses about variable relationships</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Reveals causal candidates and anomalies. If spending more on training truly correlates with sales performance, a scatter plot provides the visual proof for investment decisions.</p>
+          <div class="tags">
+            <span class="tag cyan">Correlation</span>
+            <span class="tag coral">Outliers</span>
+            <span class="tag mint">Clustering</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="scatterChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 6: HISTOGRAM ===== -->
+  <div class="slide" id="slide-5">
+    <div class="slide-tag">Chart Type 05 · Distribution</div>
+    <div class="slide-title">Histogram</div>
+    <div class="slide-subtitle">Understanding the frequency distribution of a single continuous variable</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Groups continuous data into bins and shows frequency counts. Reveals the shape of a distribution — normal, skewed, bimodal, or uniform — which drives statistical modeling choices.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Analyzing customer age distribution for targeting</li>
+            <li>Examining response time distributions in systems</li>
+            <li>Understanding salary spread in HR analytics</li>
+            <li>Quality control — product weight/dimensions variation</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>A skewed histogram signals that averages are misleading. Understanding distribution shape is critical before applying statistical tests or setting SLA thresholds.</p>
+          <div class="tags">
+            <span class="tag violet">Distribution</span>
+            <span class="tag amber">Frequency</span>
+            <span class="tag cyan">Statistical</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="histChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 7: HEATMAP ===== -->
+  <div class="slide" id="slide-6">
+    <div class="slide-tag">Chart Type 06 · Matrix Data</div>
+    <div class="slide-title">Heatmap</div>
+    <div class="slide-subtitle">Encoding magnitude through color intensity across a two-dimensional matrix</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Uses color gradients to represent value magnitude in a grid. Exceptionally powerful for showing patterns across two categorical dimensions — time × category, row × column correlations, or geographic density.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Website traffic patterns by hour and day of week</li>
+            <li>Correlation matrices in feature engineering</li>
+            <li>Risk matrices (likelihood vs. impact)</li>
+            <li>Geographic data density mapping</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Surfaces hidden patterns in large tabular datasets instantly. A traffic heatmap can reveal the exact hours to schedule server maintenance or marketing campaigns.</p>
+          <div class="tags">
+            <span class="tag amber">Pattern Detection</span>
+            <span class="tag coral">Matrix</span>
+            <span class="tag mint">Density</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel" style="padding:16px">
+        <canvas id="heatmapChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 8: BOX PLOT ===== -->
+  <div class="slide" id="slide-7">
+    <div class="slide-tag">Chart Type 07 · Statistical Summary</div>
+    <div class="slide-title">Box Plot</div>
+    <div class="slide-subtitle">Summarizing statistical distribution with median, quartiles, and outliers</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>Displays five-number summary: minimum, Q1, median, Q3, and maximum. Whiskers extend to non-outlier extremes. Points beyond whiskers are flagged as outliers. Reveals spread, skewness, and variability at a glance.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Comparing salary distributions across job levels</li>
+            <li>A/B testing — conversion rate spread across variants</li>
+            <li>Quality assurance — product dimension tolerances</li>
+            <li>Benchmarking team performance variability</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Goes beyond the average to show consistency. Two groups with the same mean but different box widths have very different risk profiles for decision making.</p>
+          <div class="tags">
+            <span class="tag mint">Quartiles</span>
+            <span class="tag coral">Outliers</span>
+            <span class="tag violet">Variability</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="boxChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 9: AREA CHART ===== -->
+  <div class="slide" id="slide-8">
+    <div class="slide-tag">Chart Type 08 · Cumulative Trends</div>
+    <div class="slide-title">Area Chart</div>
+    <div class="slide-subtitle">Showing cumulative volume and stacked contributions of multiple series over time</div>
+    <div class="two-col">
+      <div class="info-panel">
+        <div class="info-card">
+          <div class="info-card-title">Purpose</div>
+          <p>An enhanced line chart where the area below is filled, emphasizing volume and magnitude. Stacked area charts show how multiple components contribute to a whole as they evolve over time.</p>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Best Used When</div>
+          <ul class="use-cases">
+            <li>Revenue breakdown by product line over time</li>
+            <li>User acquisition by channel (organic, paid, referral)</li>
+            <li>Energy consumption by source over years</li>
+            <li>Inventory levels stacked by warehouse</li>
+          </ul>
+        </div>
+        <div class="info-card">
+          <div class="info-card-title">Decision Making Value</div>
+          <p>Combines trend analysis with composition. Shows both the total growth trajectory and which components are driving or dragging the overall performance.</p>
+          <div class="tags">
+            <span class="tag amber">Volume</span>
+            <span class="tag cyan">Stacked</span>
+            <span class="tag mint">Time Series</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="areaChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 10: BUBBLE CHART + CONCLUSION ===== -->
+  <div class="slide" id="slide-9">
+    <div class="slide-tag">Chart Type 09 · Multi-Dimensional</div>
+    <div class="slide-title">Bubble Chart <span style="font-size:16px;color:var(--muted);font-family:'IBM Plex Sans'">& Summary</span></div>
+    <div class="slide-subtitle">Encoding three variables simultaneously: X position, Y position, and bubble size</div>
+    <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:20px;flex:1;min-height:0;">
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="info-card" style="flex:0 0 auto;">
+          <div class="info-card-title">Purpose & Decision Value</div>
+          <p style="font-size:12px;">Extends the scatter plot by encoding a third variable through bubble size. A fourth can be added via color. Exceptional for portfolio analysis — e.g., products by revenue (X), growth rate (Y), and market size (bubble).</p>
+          <div class="tags" style="margin-top:8px">
+            <span class="tag violet">Multi-dim</span>
+            <span class="tag cyan">Portfolio</span>
+            <span class="tag amber">Prioritization</span>
+          </div>
+        </div>
+        <!-- Summary grid -->
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--amber);text-transform:uppercase;margin-bottom:4px;">Chart Selection Guide</div>
+        <div class="conclusion-grid" style="grid-template-columns:repeat(3,1fr);gap:8px;overflow:hidden;">
+          <div class="chart-type-card"><div class="chart-icon">📊</div><div class="chart-name" style="font-size:9px">Bar</div><div class="chart-purpose">Compare categories</div></div>
+          <div class="chart-type-card"><div class="chart-icon">📈</div><div class="chart-name" style="font-size:9px">Line</div><div class="chart-purpose">Track trends over time</div></div>
+          <div class="chart-type-card"><div class="chart-icon">🍩</div><div class="chart-name" style="font-size:9px">Donut</div><div class="chart-purpose">Show proportions</div></div>
+          <div class="chart-type-card"><div class="chart-icon">✦</div><div class="chart-name" style="font-size:9px">Scatter</div><div class="chart-purpose">Find correlations</div></div>
+          <div class="chart-type-card"><div class="chart-icon">█</div><div class="chart-name" style="font-size:9px">Histogram</div><div class="chart-purpose">Understand distributions</div></div>
+          <div class="chart-type-card"><div class="chart-icon">▦</div><div class="chart-name" style="font-size:9px">Heatmap</div><div class="chart-purpose">Detect matrix patterns</div></div>
+          <div class="chart-type-card"><div class="chart-icon">⊟</div><div class="chart-name" style="font-size:9px">Box Plot</div><div class="chart-purpose">Summarize spread</div></div>
+          <div class="chart-type-card"><div class="chart-icon">◭</div><div class="chart-name" style="font-size:9px">Area</div><div class="chart-purpose">Show cumulative volume</div></div>
+          <div class="chart-type-card"><div class="chart-icon">⬤</div><div class="chart-name" style="font-size:9px">Bubble</div><div class="chart-purpose">Multi-dim analysis</div></div>
+        </div>
+      </div>
+      <div class="chart-panel">
+        <canvas id="bubbleChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end slides-wrapper -->
+
+<!-- Navigation -->
+<div class="nav">
+  <button class="nav-btn" id="prevBtn" onclick="navigate(-1)">←</button>
+  <div class="progress-dots" id="dots"></div>
+  <div class="slide-counter" id="counter">01 / 10</div>
+  <button class="nav-btn" id="nextBtn" onclick="navigate(1)">→</button>
+</div>
+
+<script>
+// ——— NAVIGATION ———
+let current = 0;
+const total = 10;
+const slides = document.querySelectorAll('.slide');
+const dotsContainer = document.getElementById('dots');
+const counter = document.getElementById('counter');
+const badge = document.getElementById('slideNumBadge');
+
+// Build dots
+for (let i = 0; i < total; i++) {
+  const d = document.createElement('div');
+  d.className = 'dot' + (i===0?' active':'');
+  d.onclick = () => goTo(i);
+  dotsContainer.appendChild(d);
+}
+
+function goTo(n) {
+  if (n < 0 || n >= total) return;
+  slides[current].classList.remove('active');
+  slides[current].classList.add('exit');
+  setTimeout(() => slides[current < n ? current : n+total].classList && slides[current].classList.remove('exit'), 500);
+  slides[current].addEventListener('transitionend', () => slides[current].classList.remove('exit'), {once:true});
+  current = n;
+  slides[current].classList.add('active');
+  document.querySelectorAll('.dot').forEach((d,i) => d.classList.toggle('active', i===current));
+  const num = String(current+1).padStart(2,'0');
+  counter.textContent = `${num} / ${String(total).padStart(2,'0')}`;
+  badge.textContent = `${num} / ${String(total).padStart(2,'0')}`;
+  // Lazy-render charts
+  renderChartForSlide(current);
+}
+
+function navigate(dir) { goTo(current + dir); }
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === ' ') navigate(1);
+  if (e.key === 'ArrowLeft') navigate(-1);
+});
+
+// ——— CURSOR ———
+const cur = document.getElementById('cursor');
+const ring = document.getElementById('cursorRing');
+document.addEventListener('mousemove', e => {
+  cur.style.left = (e.clientX - 6) + 'px';
+  cur.style.top = (e.clientY - 6) + 'px';
+  ring.style.left = (e.clientX - 18) + 'px';
+  ring.style.top = (e.clientY - 18) + 'px';
+});
+
+// ——— CHART DEFAULTS ———
+Chart.defaults.color = '#5a7a9a';
+Chart.defaults.borderColor = '#1e2d42';
+Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size = 11;
+
+const rendered = new Set();
+
+function renderChartForSlide(n) {
+  if (rendered.has(n)) return;
+  rendered.add(n);
+  switch(n) {
+    case 1: renderBar(); break;
+    case 2: renderLine(); break;
+    case 3: renderDonut(); break;
+    case 4: renderScatter(); break;
+    case 5: renderHist(); break;
+    case 6: renderHeatmap(); break;
+    case 7: renderBox(); break;
+    case 8: renderArea(); break;
+    case 9: renderBubble(); break;
+  }
+}
+
+// Pre-render slide 0 content (no chart)
+rendered.add(0);
+
+// ——— BAR CHART ———
+function renderBar() {
+  const ctx = document.getElementById('barChart').getContext('2d');
+  const sectors = ['Technology','Healthcare','Finance','Retail','Energy','Consumer'];
+  const q1=[42,28,35,52,19,38], q2=[55,34,41,48,25,45], q3=[61,39,37,55,31,41], q4=[78,52,49,61,28,53];
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: sectors,
+      datasets: [
+        { label:'Q1', data:q1, backgroundColor:'rgba(0,212,255,0.5)', borderColor:'#00d4ff', borderWidth:1 },
+        { label:'Q2', data:q2, backgroundColor:'rgba(0,255,163,0.4)', borderColor:'#00ffa3', borderWidth:1 },
+        { label:'Q3', data:q3, backgroundColor:'rgba(255,171,0,0.4)', borderColor:'#ffab00', borderWidth:1 },
+        { label:'Q4', data:q4, backgroundColor:'rgba(168,85,247,0.5)', borderColor:'#a855f7', borderWidth:1 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend:{ labels:{color:'#5a7a9a', boxWidth:10} }, title:{display:true,text:'Quarterly Revenue by Sector ($ Millions)',color:'#e2eaf5',font:{family:'Orbitron',size:12}} },
+      scales: {
+        x:{ grid:{color:'rgba(30,45,66,0.8)'}, ticks:{color:'#5a7a9a'} },
+        y:{ grid:{color:'rgba(30,45,66,0.8)'}, ticks:{color:'#5a7a9a'}, title:{display:true,text:'Revenue ($M)',color:'#5a7a9a'} }
+      }
+    }
+  });
+}
+
+// ——— LINE CHART ———
+function renderLine() {
+  const ctx = document.getElementById('lineChart').getContext('2d');
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const a=[48,52,47,61,58,72,69,81,75,88,82,96];
+  const b=[38,41,44,39,51,55,49,62,58,65,70,74];
+  const c=[29,33,28,35,40,38,45,43,52,48,56,61];
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: months,
+      datasets: [
+        { label:'Product A', data:a, borderColor:'#00d4ff', backgroundColor:'rgba(0,212,255,0.08)', tension:0.4, fill:false, pointRadius:4, pointHoverRadius:7 },
+        { label:'Product B', data:b, borderColor:'#ffab00', backgroundColor:'rgba(255,171,0,0.08)', tension:0.4, fill:false, pointRadius:4, pointHoverRadius:7 },
+        { label:'Product C', data:c, borderColor:'#ff5f6d', backgroundColor:'rgba(255,95,109,0.08)', tension:0.4, fill:false, pointRadius:4, pointHoverRadius:7, borderDash:[5,3] },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:true,
+      plugins: { legend:{labels:{color:'#5a7a9a',boxWidth:10}}, title:{display:true,text:'Monthly Sales Trend by Product Line (2024)',color:'#e2eaf5',font:{family:'Orbitron',size:12}} },
+      scales: {
+        x:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'}},
+        y:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'Units Sold (K)',color:'#5a7a9a'}}
+      }
+    }
+  });
+}
+
+// ——— DONUT CHART ———
+function renderDonut() {
+  const ctx = document.getElementById('donutChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['Cloud Services','SaaS Products','Consulting','Hardware','Support & Maintenance'],
+      datasets: [{
+        data: [35,28,18,11,8],
+        backgroundColor: ['rgba(0,212,255,0.7)','rgba(0,255,163,0.6)','rgba(255,171,0,0.65)','rgba(168,85,247,0.6)','rgba(255,95,109,0.6)'],
+        borderColor: ['#00d4ff','#00ffa3','#ffab00','#a855f7','#ff5f6d'],
+        borderWidth: 2,
+        hoverOffset: 12
+      }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:true,
+      cutout: '62%',
+      plugins: {
+        legend:{position:'right',labels:{color:'#8ba4bf',boxWidth:12,padding:16}},
+        title:{display:true,text:'Revenue Composition by Business Unit (%)',color:'#e2eaf5',font:{family:'Orbitron',size:12}}
+      }
+    }
+  });
+}
+
+// ——— SCATTER CHART ———
+function renderScatter() {
+  const ctx = document.getElementById('scatterChart').getContext('2d');
+  const gen = (n,sx,sy,ox,oy) => Array.from({length:n},()=>({x:Math.random()*sx+ox,y:Math.random()*sy*0.8+ox*0.4+Math.random()*oy}));
+  // Positive correlation: ad spend vs revenue
+  const cluster1 = Array.from({length:30},()=>{const x=Math.random()*80+10;return{x,y:x*1.2+Math.random()*20-10};});
+  const cluster2 = Array.from({length:15},()=>{const x=Math.random()*40+60;return{x,y:x*1.5+Math.random()*30};});
+  const outliers = [{x:15,y:120},{x:85,y:20},{x:95,y:180}];
+  new Chart(ctx, {
+    type:'scatter',
+    data:{
+      datasets:[
+        {label:'Core Markets',data:cluster1,backgroundColor:'rgba(0,212,255,0.5)',pointRadius:5,pointHoverRadius:8},
+        {label:'Growth Markets',data:cluster2,backgroundColor:'rgba(0,255,163,0.5)',pointRadius:5,pointHoverRadius:8},
+        {label:'Outliers',data:outliers,backgroundColor:'rgba(255,95,109,0.7)',pointRadius:7,pointHoverRadius:9,pointStyle:'triangle'},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{labels:{color:'#5a7a9a',boxWidth:10}},title:{display:true,text:'Marketing Spend vs Revenue Generated ($K)',color:'#e2eaf5',font:{family:'Orbitron',size:12}}},
+      scales:{
+        x:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'Ad Spend ($K)',color:'#5a7a9a'}},
+        y:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'Revenue ($K)',color:'#5a7a9a'}}
+      }
+    }
+  });
+}
+
+// ——— HISTOGRAM ———
+function renderHist() {
+  const ctx = document.getElementById('histChart').getContext('2d');
+  // Approximate normal distribution bins
+  const bins = ['<20','20-25','25-30','30-35','35-40','40-45','45-50','50-55','55-60','60-65','>65'];
+  const freq = [8, 24, 52, 98, 142, 178, 155, 110, 68, 35, 14];
+  new Chart(ctx,{
+    type:'bar',
+    data:{
+      labels:bins,
+      datasets:[{
+        label:'Frequency',
+        data:freq,
+        backgroundColor: freq.map((v,i)=>`rgba(168,85,247,${0.25+v/300})`),
+        borderColor:'#a855f7',
+        borderWidth:1,
+        barPercentage:1,
+        categoryPercentage:1,
+      }]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{display:false},title:{display:true,text:'Customer Age Distribution (Bell Curve)',color:'#e2eaf5',font:{family:'Orbitron',size:12}}},
+      scales:{
+        x:{grid:{color:'rgba(30,45,66,0.6)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'Age Bracket (Years)',color:'#5a7a9a'}},
+        y:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'Number of Customers',color:'#5a7a9a'}}
+      }
+    }
+  });
+}
+
+// ——— HEATMAP (custom canvas) ———
+function renderHeatmap() {
+  const canvas = document.getElementById('heatmapChart');
+  const dpr = window.devicePixelRatio||1;
+  const parent = canvas.parentElement;
+  const W = parent.clientWidth - 32;
+  const H = parent.clientHeight - 32;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W+'px';
+  canvas.style.height = H+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const hours = ['12a','2a','4a','6a','8a','10a','12p','2p','4p','6p','8p','10p'];
+
+  // Traffic data — higher during work hours on weekdays
+  const data = days.map((d,di) => hours.map((h,hi) => {
+    const isWeekend = di>=5;
+    const workHour = hi>=4 && hi<=8;
+    const evening = hi>=9 && hi<=10;
+    let base = 5 + Math.random()*10;
+    if (!isWeekend && workHour) base += 40+Math.random()*40;
+    if (!isWeekend && evening) base += 20+Math.random()*20;
+    if (isWeekend && hi>=6 && hi<=9) base += 15+Math.random()*25;
+    return Math.min(100,Math.round(base));
+  }));
+
+  const cellW = (W - 60) / hours.length;
+  const cellH = (H - 50) / days.length;
+  const ox = 48, oy = 32;
+
+  // Color scale: dark→cyan→amber
+  function color(v) {
+    const t = v/100;
+    if (t < 0.5) {
+      const r = Math.round(0 + t*2*0), g = Math.round(212*t*2), b = Math.round(255);
+      return `rgba(${r},${g},${b},${0.15+t*0.8})`;
+    } else {
+      const u = (t-0.5)*2;
+      const r = Math.round(0+u*255), g = Math.round(212+u*(171-212)), b = Math.round(255+u*(0-255));
+      return `rgba(${r},${g},${b},0.85)`;
+    }
+  }
+
+  // Draw cells
+  days.forEach((day,di) => {
+    hours.forEach((hr,hi) => {
+      const v = data[di][hi];
+      ctx.fillStyle = color(v);
+      const x = ox + hi*cellW;
+      const y = oy + di*cellH;
+      ctx.beginPath();
+      ctx.roundRect(x+1, y+1, cellW-2, cellH-2, 3);
+      ctx.fill();
+      if (v > 60) {
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.font = `${Math.min(cellW,cellH)*0.28}px "IBM Plex Mono"`;
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText(v, x+cellW/2, y+cellH/2);
+      }
+    });
+  });
+
+  // Labels
+  ctx.fillStyle = '#5a7a9a';
+  ctx.font = '10px "IBM Plex Mono"';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  days.forEach((d,i) => ctx.fillText(d, ox-6, oy+i*cellH+cellH/2));
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  hours.forEach((h,i) => ctx.fillText(h, ox+i*cellW+cellW/2, oy-18));
+
+  // Title
+  ctx.fillStyle = '#e2eaf5';
+  ctx.font = 'bold 12px "Orbitron"';
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText('Website Traffic Heatmap: Hour × Day of Week', W/2, 2);
+
+  // Legend
+  const lgX = ox, lgY = H - 18, lgW = hours.length*cellW;
+  const grad = ctx.createLinearGradient(lgX,0,lgX+lgW,0);
+  grad.addColorStop(0,'rgba(0,50,200,0.2)');
+  grad.addColorStop(0.5,'rgba(0,212,255,0.8)');
+  grad.addColorStop(1,'rgba(255,171,0,0.9)');
+  ctx.fillStyle=grad;
+  ctx.fillRect(lgX,lgY,lgW,6);
+  ctx.fillStyle='#5a7a9a'; ctx.font='9px "IBM Plex Mono"'; ctx.textAlign='left'; ctx.textBaseline='top';
+  ctx.fillText('Low',lgX,lgY+8);
+  ctx.textAlign='right'; ctx.fillText('High',lgX+lgW,lgY+8);
+  ctx.textAlign='center'; ctx.fillText('Traffic Intensity',lgX+lgW/2,lgY+8);
+}
+
+// ——— BOX PLOT (custom canvas) ———
+function renderBox() {
+  const canvas = document.getElementById('boxChart');
+  const dpr = window.devicePixelRatio||1;
+  const parent = canvas.parentElement;
+  const W = parent.clientWidth - 40;
+  const H = parent.clientHeight - 40;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  canvas.style.width=W+'px'; canvas.style.height=H+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  const groups = [
+    {label:'Junior', q1:32,q2:42,q3:52,min:22,max:68,outliers:[75,18], color:'#00d4ff'},
+    {label:'Mid-Level',q1:55,q2:68,q3:82,min:44,max:95,outliers:[105,38], color:'#00ffa3'},
+    {label:'Senior', q1:85,q2:98,q3:118,min:70,max:135,outliers:[150,62], color:'#ffab00'},
+    {label:'Lead',   q1:110,q2:130,q3:155,min:95,max:175,outliers:[195,88], color:'#a855f7'},
+    {label:'Director',q1:145,q2:175,q3:210,min:120,max:240,outliers:[265,105], color:'#ff5f6d'},
+  ];
+
+  const ox=60, oy=24, plotW=W-ox-24, plotH=H-oy-44;
+  const yMin=0, yMax=280;
+
+  const yScale = v => oy + plotH - (v-yMin)/(yMax-yMin)*plotH;
+
+  // Grid
+  ctx.strokeStyle='rgba(30,45,66,0.8)'; ctx.lineWidth=1;
+  for(let v=0;v<=280;v+=40){
+    const y=yScale(v);
+    ctx.beginPath(); ctx.moveTo(ox,y); ctx.lineTo(ox+plotW,y); ctx.stroke();
+    ctx.fillStyle='#3a5a7a'; ctx.font='10px "IBM Plex Mono"'; ctx.textAlign='right'; ctx.textBaseline='middle';
+    ctx.fillText('$'+v+'K',ox-6,y);
+  }
+
+  const bw = plotW/groups.length;
+  groups.forEach((g,i) => {
+    const cx = ox + i*bw + bw/2;
+    const bx = cx-bw*0.25;
+    const brw = bw*0.5;
+
+    // Whiskers
+    ctx.strokeStyle=g.color; ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
+    ctx.beginPath(); ctx.moveTo(cx,yScale(g.min)); ctx.lineTo(cx,yScale(g.q1)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx,yScale(g.q3)); ctx.lineTo(cx,yScale(g.max)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Whisker caps
+    ctx.beginPath(); ctx.moveTo(cx-brw*0.3,yScale(g.min)); ctx.lineTo(cx+brw*0.3,yScale(g.min)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-brw*0.3,yScale(g.max)); ctx.lineTo(cx+brw*0.3,yScale(g.max)); ctx.stroke();
+
+    // IQR box
+    ctx.fillStyle=g.color+'22';
+    ctx.strokeStyle=g.color; ctx.lineWidth=2;
+    const boxTop=yScale(g.q3), boxBot=yScale(g.q1), boxH=boxBot-boxTop;
+    ctx.beginPath(); ctx.roundRect(bx,boxTop,brw,boxH,4);
+    ctx.fill(); ctx.stroke();
+
+    // Median line
+    ctx.strokeStyle=g.color; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(bx,yScale(g.q2)); ctx.lineTo(bx+brw,yScale(g.q2)); ctx.stroke();
+
+    // Outliers
+    g.outliers.forEach(o=>{
+      ctx.fillStyle=g.color;
+      ctx.beginPath(); ctx.arc(cx+(Math.random()-0.5)*10,yScale(o),4,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='rgba(0,0,0,0.5)'; ctx.lineWidth=1; ctx.stroke();
+    });
+
+    // Label
+    ctx.fillStyle='#8ba4bf'; ctx.font='11px "IBM Plex Mono"'; ctx.textAlign='center'; ctx.textBaseline='top';
+    ctx.fillText(g.label,cx,H-28);
+  });
+
+  // Title
+  ctx.fillStyle='#e2eaf5'; ctx.font='bold 12px "Orbitron"'; ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText('Salary Distribution by Job Level ($K)',W/2,2);
+  ctx.fillStyle='#3a5a7a'; ctx.font='9px "IBM Plex Mono"'; ctx.fillText('◆ = Outlier',W-10,H-14); ctx.textAlign='right';
+}
+
+// ——— AREA CHART ———
+function renderArea() {
+  const ctx = document.getElementById('areaChart').getContext('2d');
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const organic=[22,26,31,29,35,42,48,55,51,62,68,76];
+  const paid=   [18,22,19,28,32,29,38,35,42,40,48,52];
+  const referral=[8,9,11,13,12,16,18,19,22,24,26,30];
+  new Chart(ctx,{
+    type:'line',
+    data:{
+      labels:months,
+      datasets:[
+        {label:'Organic',data:organic,borderColor:'#00d4ff',backgroundColor:'rgba(0,212,255,0.2)',fill:true,tension:0.4,pointRadius:3},
+        {label:'Paid',   data:paid,  borderColor:'#ffab00',backgroundColor:'rgba(255,171,0,0.15)',fill:true,tension:0.4,pointRadius:3},
+        {label:'Referral',data:referral,borderColor:'#a855f7',backgroundColor:'rgba(168,85,247,0.12)',fill:true,tension:0.4,pointRadius:3},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{labels:{color:'#5a7a9a',boxWidth:10}},title:{display:true,text:'User Acquisition by Channel (2024, Thousands)',color:'#e2eaf5',font:{family:'Orbitron',size:12}}},
+      scales:{
+        x:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'}},
+        y:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},stacked:false,title:{display:true,text:'New Users (K)',color:'#5a7a9a'}}
+      }
+    }
+  });
+}
+
+// ——— BUBBLE CHART ———
+function renderBubble() {
+  const ctx = document.getElementById('bubbleChart').getContext('2d');
+  const products = [
+    {x:25,y:12,r:10,label:'Widget Pro',color:'rgba(0,212,255,0.55)'},
+    {x:62,y:35,r:20,label:'Cloud Suite',color:'rgba(0,255,163,0.45)'},
+    {x:40,y:55,r:14,label:'Analytics+',color:'rgba(255,171,0,0.5)'},
+    {x:80,y:20,r:9,label:'DataMesh',color:'rgba(168,85,247,0.55)'},
+    {x:55,y:75,r:25,label:'AI Platform',color:'rgba(0,212,255,0.35)'},
+    {x:15,y:45,r:7,label:'SDK Basic',color:'rgba(255,95,109,0.5)'},
+    {x:72,y:60,r:17,label:'Enterprise',color:'rgba(255,171,0,0.4)'},
+    {x:35,y:82,r:12,label:'SecureNet',color:'rgba(168,85,247,0.4)'},
+  ];
+  new Chart(ctx,{
+    type:'bubble',
+    data:{
+      datasets: products.map(p=>({
+        label:p.label,
+        data:[{x:p.x,y:p.y,r:p.r}],
+        backgroundColor:p.color,
+        borderColor:p.color.replace('0.','0.9').replace(/,[0-9.]+\)$/,')'),
+        borderWidth:1.5
+      }))
+    },
+    options:{
+      responsive:true,maintainAspectRatio:true,
+      plugins:{
+        legend:{labels:{color:'#5a7a9a',boxWidth:8,font:{size:10}},position:'right'},
+        title:{display:true,text:'Product Portfolio: Revenue% × Growth Rate × Market Size',color:'#e2eaf5',font:{family:'Orbitron',size:11}}
+      },
+      scales:{
+        x:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'Revenue Share (%)',color:'#5a7a9a'},min:0,max:100},
+        y:{grid:{color:'rgba(30,45,66,0.8)'},ticks:{color:'#5a7a9a'},title:{display:true,text:'YoY Growth Rate (%)',color:'#5a7a9a'},min:0,max:100}
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
